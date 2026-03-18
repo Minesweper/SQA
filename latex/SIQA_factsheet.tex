@@ -1,0 +1,130 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE  - PLEASE UPDATE FOR FINAL VERSION
+% \usepackage[review]{cvpr}      % To produce the REVIEW version
+\usepackage{cvpr}              % To produce the CAMERA-READY version
+%\usepackage[pagenumbers]{cvpr} % To force page numbers, e.g. for an arXiv version
+
+% Include other packages here, before hyperref.
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage[shortlabels]{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+
+
+% It is strongly recommended to use hyperref, especially for the review version.
+% hyperref with option pagebackref eases the reviewers' job.
+% Please disable hyperref *only* if you encounter grave issues, e.g. with the
+% file validation for the camera-ready version.
+%
+% If you comment hyperref and then uncomment it, you should delete
+% ReviewTempalte.aux before re-running LaTeX.
+% (Or just hit 'q' on the first LaTeX run, let it finish, and you
+%  should be clear).
+\usepackage[pagebackref,breaklinks,colorlinks]{hyperref}
+
+
+% Support for easy cross-referencing
+\usepackage[capitalize]{cleveref}
+\crefname{section}{Sec.}{Secs.}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Tab.}{Tabs.}
+
+
+%%%%%%%%% PAPER ID  - PLEASE UPDATE
+\def\cvprPaperID{*****} % *** Enter the CVPR Paper ID here
+\def\confName{CVPR}
+\def\confYear{2026}
+
+
+\begin{document}
+
+%%%%%%%%% TITLE - PLEASE UPDATE
+\title{LoViF 2026 SIQA Challenge Factsheet\\FR-IQA Features and Ridge Regression for Semantic Quality Prediction}
+
+\author{Banghao Yin\\
+School of Computer Science and Technology\\
+University of Science and Technology of China\\ Hefei, China\\
+{\tt\small ybh666@mail.ustc.edu.cn}}
+
+\maketitle
+
+\section{Introduction}
+
+This factsheet describes the submission of team cythdg to the LoViF 2026 Challenge on Semantic Quality Assessment (SIQA). The goal of the challenge is to predict perceptual quality scores for distorted images with respect to reference images, with evaluation based on the correlation of predictions with human judgments. We adopt a full-reference pipeline that extracts hand-crafted and pretrained features from each reference--distortion pair and maps them to a score via Ridge regression. The following sections give team details, method description, and other required information.
+
+\section{Factsheet Information}
+
+\subsection{Team details}
+
+\begin{itemize}
+\item Team name: cythdg.
+\item Team leader name: Banghao Yin.
+\item Institution: School of Computer Science and Technology, University of Science and Technology of China.
+\item Email: ybh666@mail.ustc.edu.cn.
+\item CodaBench: cythdg.\\
+\textbf{https://www.codabench.org/profiles/user/cythdg/}
+\item Git: \textbf{https://github.com/Minesweper/SQA}
+\item Best scoring entries: val 0.87, test 0.82.
+\end{itemize}
+
+\subsection{Method details}
+
+We formulate semantic quality assessment in a full-reference (FR) setting. For each reference and distorted image pair, we compute a compact feature vector and map it to a scalar quality score using Ridge regression. No end-to-end deep network is trained; the only learned parameters are the Ridge coefficients and intercept, and optionally a small semantic head. This design keeps the solution lightweight and fully reproducible. \Cref{fig:pipeline} illustrates the pipeline.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[node distance=0.4cm and 0.55cm, every node/.style={font=\small\sffamily}, box/.style={rectangle, draw, align=center}, arr/.style={-Stealth}]
+\node[box, minimum height=0.9cm, minimum width=2.8cm] (feat) at (2.2,0) {\footnotesize Feature extraction\\[2pt]\scriptsize LPIPS, SSIM, PSNR,\\TOPIQ-FR, CLIP, BLIP};
+\node[box, minimum width=0.9cm, minimum height=0.5cm, above left=0.38cm and 1.05cm of feat.west] (ref) {Ref};
+\node[box, minimum width=0.9cm, minimum height=0.5cm, below left=0.38cm and 1.05cm of feat.west] (dist) {Dist};
+\node[box, minimum width=1cm, minimum height=0.5cm, right=of feat] (scale) {Standard\\scaler};
+\node[box, minimum width=1cm, minimum height=0.5cm, right=of scale] (ridge) {Ridge\\regressor};
+\node[box, minimum width=0.85cm, minimum height=0.5cm, right=of ridge] (out) {Score};
+\draw[arr] (ref.east) -- (ref.east -| feat.west);
+\draw[arr] (dist.east) -- (dist.east -| feat.west);
+\draw[arr] (feat) -- (scale);
+\draw[arr] (scale) -- (ridge);
+\draw[arr] (ridge) -- (out);
+\end{tikzpicture}%
+}
+\caption{Pipeline of the proposed method. Reference and distorted images enter separately; features are extracted in one stage using FR-IQA metrics and optional CLIP and BLIP similarities, then standardized and mapped to a quality score in $[0,5]$ by Ridge regression.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Feature extraction.}
+The feature vector combines conventional FR-IQA metrics and optional semantic cues. We use LPIPS, SSIM, PSNR, and the learned metric TOPIQ-FR \cite{pyiqa} to capture low-level and perceptual differences. To account for semantic consistency, we optionally add reference--distortion similarity from vision-language encoders: we extract normalized image embeddings with CLIP ViT-B-32 and BLIP, then take their cosine similarity. All components are normalized so that higher values correspond to better quality. Input images are resized when necessary to control memory and runtime.
+
+\paragraph{Regression and training.}
+Features are standardized with zero mean and unit variance, then fed into a Ridge regressor. The regularization strength is chosen by 5-fold cross-validation over a small grid of candidates. Training is closed-form and does not require learning rate or batch size tuning. We use only the competition training set for the submitted solution. The framework supports adding additional full-reference datasets for data augmentation and supports loading pretrained checkpoints for CLIP, BLIP, and semantic heads.
+
+\paragraph{Framework.}
+The pipeline is a single linear model over hand-crafted and pretrained features: no ensemble or fusion is applied. Pretrained backbones such as pyiqa metrics, CLIP, and BLIP remain frozen; only the Ridge weights are fit. The approach offers several advantages. First, the model size is minimal, on the order of a few kilobytes, which simplifies deployment and sharing. Second, training and inference are deterministic and easy to reproduce. Third, the use of established FR-IQA metrics and optional semantic similarity makes the prediction interpretable. Fourth, computational cost is dominated by off-the-shelf feature extractors and scales linearly with the number of images. Fifth, the modular design supports extending training with additional data and incorporating pretrained model checkpoints when available.
+
+\paragraph{Pre-trained resources.}
+We rely on pyiqa for LPIPS, SSIM, PSNR, and TOPIQ-FR, and optionally on OpenCLIP ViT-B-32 and Hugging Face BLIP for reference--distortion semantic similarity. All of these are used in a frozen manner; only the Ridge and optional semantic head parameters are trained on the challenge data.
+
+\paragraph{References.}
+Our implementation builds on pyiqa \cite{pyiqa}, OpenCLIP, and Hugging Face transformers for BLIP. TOPIQ-FR and the standard FR-IQA metrics follow the usual IQA literature.
+
+\section{Ensembles and fusion strategies}
+We do \textbf{not} use ensembles or fusion. A single Ridge model is trained on the concatenated feature vector of FR-IQA and optional CLIP and BLIP similarities. The benefit of this single-model design is simplicity and full reproducibility with one training run and one test run.
+
+\section{Other details}
+\begin{itemize}
+\item General comments: the provided data and evaluation protocol are clear; we focused on a lightweight, reproducible baseline.
+\item More usage details are available in the Git repository: \textbf{https://github.com/Minesweper/SQA}.
+\end{itemize}
+
+%%%%%%%%% REFERENCES
+{\small
+\bibliographystyle{ieeenat_fullname}
+\bibliography{egbib}
+}
+
+\end{document}
